@@ -13,12 +13,15 @@ const DEMO_PASSWORD = 'demo1234';
 const now = new Date().toISOString();
 const SAMPLE = {
   orders: [
-    { _id: 'demo-order-1', id: 'demo-order-1', orderNumber: 'ORD-1001', customerName: 'Demo Customer', customer: 'Demo Customer', status: 'in-production', total: 12500, totalAmount: 12500, createdAt: now, updatedAt: now, items: [] },
-    { _id: 'demo-order-2', id: 'demo-order-2', orderNumber: 'ORD-1002', customerName: 'Sample Client', customer: 'Sample Client', status: 'pending', total: 8400, totalAmount: 8400, createdAt: now, updatedAt: now, items: [] },
+    { _id: 'demo-order-1', id: 'demo-order-1', orderNumber: 'ORD-1001', customerName: 'Demo Customer', customer: 'Demo Customer', product: 'Glass door', productName: 'Glass door', quantity: 2, status: 'In Progress', total: 12500, totalAmount: 12500, value: 12500, deliveryDate: now, createdAt: now, updatedAt: now, items: [] },
+    { _id: 'demo-order-2', id: 'demo-order-2', orderNumber: 'ORD-1002', customerName: 'Sample Client', customer: 'Sample Client', product: 'Shower cabin', productName: 'Shower cabin', quantity: 1, status: 'Pending', total: 8400, totalAmount: 8400, value: 8400, deliveryDate: now, createdAt: now, updatedAt: now, items: [] },
   ],
   inventory: [
     { _id: 'demo-item-1', id: 'demo-item-1', name: 'Tempered glass sheet 10mm', sku: 'GLS-10', quantity: 42, stock: 42, unit: 'sheet', price: 950, createdAt: now, updatedAt: now },
     { _id: 'demo-item-2', id: 'demo-item-2', name: 'Aluminum frame profile', sku: 'ALU-FR', quantity: 120, stock: 120, unit: 'piece', price: 180, createdAt: now, updatedAt: now },
+  ],
+  materials: [
+    { _id: 'demo-item-1', id: 'demo-item-1', name: 'Tempered glass sheet 10mm', quantity: 42, stock: 42, unit: 'sheet', price: 950, createdAt: now, updatedAt: now },
   ],
   products: [
     { _id: 'demo-product-1', id: 'demo-product-1', name: 'Glass door', price: 6500, createdAt: now, updatedAt: now },
@@ -26,9 +29,21 @@ const SAMPLE = {
   ],
   customers: [{ _id: 'demo-customer-1', id: 'demo-customer-1', name: 'Demo Customer', email: 'customer@iwms.demo', phone: '', createdAt: now, updatedAt: now }],
   users: Object.entries(DEMO_USERS).map(([userId, u]) => ({ _id: 'demo-' + userId, id: 'demo-' + userId, userId, ...u, createdAt: now, updatedAt: now })),
-  invoices: [{ _id: 'demo-invoice-1', id: 'demo-invoice-1', invoiceNumber: 'INV-1001', amount: 12500, total: 12500, status: 'paid', createdAt: now, updatedAt: now }],
+  employees: Object.entries(DEMO_USERS).map(([userId, u]) => ({ _id: 'demo-' + userId, id: 'demo-' + userId, userId, ...u, status: 'Active', createdAt: now, updatedAt: now })),
+  invoices: [{ _id: 'demo-invoice-1', id: 'demo-invoice-1', invoiceNumber: 'INV-1001', amount: 12500, total: 12500, status: 'Paid', createdAt: now, updatedAt: now }],
   transactions: [{ _id: 'demo-tx-1', id: 'demo-tx-1', type: 'income', amount: 12500, description: 'Demo order payment', createdAt: now, updatedAt: now }],
-  production: [{ _id: 'demo-prod-1', id: 'demo-prod-1', orderNumber: 'ORD-1001', status: 'cutting', stage: 'cutting', createdAt: now, updatedAt: now }],
+  production: [{ _id: 'demo-prod-1', id: 'demo-prod-1', orderNumber: 'ORD-1001', status: 'Cutting', stage: 'Cutting', progress: 40, createdAt: now, updatedAt: now }],
+  suppliers: [{ _id: 'demo-supplier-1', id: 'demo-supplier-1', name: 'Demo Glass Supplier', email: 'supplier@iwms.demo', phone: '', createdAt: now, updatedAt: now }],
+  attendance: [{ _id: 'demo-att-1', id: 'demo-att-1', employeeName: 'Demo Technician', status: 'Present', date: now, createdAt: now, updatedAt: now }],
+  notifications: [],
+};
+const STATS = {
+  totalOrders: 2, totalRevenue: 20900, totalCustomers: 1, totalProducts: 2,
+  pendingOrders: 1, inProgressOrders: 1, completedOrders: 0, inProduction: 1,
+  lowStockItems: 0, revenue: 20900, orders: SAMPLE.orders, customers: SAMPLE.customers,
+  recentOrders: SAMPLE.orders, inventory: SAMPLE.inventory, production: SAMPLE.production,
+  chartData: [], revenueChart: [], ordersChart: [], monthlyRevenue: [],
+  totalEmployees: 5, totalInventory: 162, totalSuppliers: 1, expenses: 0, profit: 20900,
 };
 function send(res, status, body) {
   res.statusCode = status;
@@ -45,9 +60,8 @@ async function readBody(req) {
 }
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
-  // Nested routes arrive via the vercel.json rewrite as ?__path=auth/login
   const path = url.searchParams.get('__path') || url.pathname.replace(/^\/api\/?/, '');
-  const parts = path.split('/').filter(Boolean);
+  const parts = path.split('/').filter(Boolean).map((p) => p.toLowerCase());
   if (parts[0] === 'auth' && req.method === 'POST') {
     const body = await readBody(req);
     const rawId = String(body.userId || body.email || body.username || '').trim().toLowerCase();
@@ -63,18 +77,19 @@ export default async function handler(req, res) {
     return send(res, 200, { success: true, userId: 'manager', name: 'Demo Manager', email: 'manager@iwms.demo', role: 'manager' });
   }
   if (req.method === 'GET') {
-    const key = parts[0];
-    if (key && SAMPLE[key]) {
-      if (parts[1]) {
-        const found = SAMPLE[key].find((x) => x._id === parts[1] || x.id === parts[1]) || SAMPLE[key][0];
-        return send(res, 200, { success: true, data: found, ...found });
+    const key = parts.find((p) => SAMPLE[p]);
+    const isStats = /stat|dashboard|summary|report|overview|analytics|home/i.test(path);
+    if (key && !isStats) {
+      const list = SAMPLE[key];
+      const idPart = parts[parts.indexOf(key) + 1];
+      if (idPart && !/all|list/i.test(idPart)) {
+        const found = list.find((x) => x._id === idPart || x.id === idPart);
+        if (found) return send(res, 200, { success: true, data: found, ...found });
       }
-      return send(res, 200, { success: true, data: SAMPLE[key], count: SAMPLE[key].length });
+      return send(res, 200, { success: true, data: list, [key]: list, count: list.length, total: list.length });
     }
-    if (/stat|dashboard|summary|report|overview|analytics/i.test(path)) {
-      return send(res, 200, { success: true, data: { totalOrders: 2, totalRevenue: 20900, totalCustomers: 1, totalProducts: 2, pendingOrders: 1, inProduction: 1, lowStockItems: 0, revenue: 20900, orders: 2, customers: 1 } });
-    }
-    return send(res, 200, { success: true, data: [] });
+    // Dashboard/stats and any unknown GET: rich object so screens render.
+    return send(res, 200, { success: true, data: STATS, ...STATS });
   }
   const body = await readBody(req);
   const created = { _id: 'demo-' + Date.now(), id: 'demo-' + Date.now(), ...body, createdAt: now, updatedAt: now };
