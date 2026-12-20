@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:5000/api';
+// Same-origin API: in production this is served by the demo serverless
+// function in /api (see README "Live demo"). For local development with
+// the Express backend in IWMS-backend, point this to http://localhost:5000/api
+const API_BASE_URL = '/api';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -25,9 +28,7 @@ apiClient.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Add a response interceptor to handle errors
@@ -35,9 +36,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Unauthorized - maybe logout user or refresh token
       localStorage.removeItem('iwms_auth_session');
-      window.location.href = '/login';
     }
     return Promise.reject(error);
   }
