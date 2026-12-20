@@ -17,11 +17,8 @@ const SAMPLE = {
     { _id: 'demo-order-2', id: 'demo-order-2', orderNumber: 'ORD-1002', customerName: 'Sample Client', customer: 'Sample Client', product: 'Shower cabin', productName: 'Shower cabin', quantity: 1, status: 'Pending', total: 8400, totalAmount: 8400, value: 8400, deliveryDate: now, createdAt: now, updatedAt: now, items: [] },
   ],
   inventory: [
-    { _id: 'demo-item-1', id: 'demo-item-1', name: 'Tempered glass sheet 10mm', sku: 'GLS-10', quantity: 42, stock: 42, unit: 'sheet', price: 950, createdAt: now, updatedAt: now },
-    { _id: 'demo-item-2', id: 'demo-item-2', name: 'Aluminum frame profile', sku: 'ALU-FR', quantity: 120, stock: 120, unit: 'piece', price: 180, createdAt: now, updatedAt: now },
-  ],
-  materials: [
-    { _id: 'demo-item-1', id: 'demo-item-1', name: 'Tempered glass sheet 10mm', quantity: 42, stock: 42, unit: 'sheet', price: 950, createdAt: now, updatedAt: now },
+    { _id: 'demo-item-1', id: 'demo-item-1', name: 'Tempered glass sheet 10mm', type: 'Glass', sku: 'GLS-10', quantity: 42, stock: 42, unit: 'sheet', price: 950, status: 'In Stock', createdAt: now, updatedAt: now },
+    { _id: 'demo-item-2', id: 'demo-item-2', name: 'Aluminum frame profile', type: 'Aluminum', sku: 'ALU-FR', quantity: 120, stock: 120, unit: 'piece', price: 180, status: 'In Stock', createdAt: now, updatedAt: now },
   ],
   products: [
     { _id: 'demo-product-1', id: 'demo-product-1', name: 'Glass door', price: 6500, createdAt: now, updatedAt: now },
@@ -37,13 +34,21 @@ const SAMPLE = {
   attendance: [{ _id: 'demo-att-1', id: 'demo-att-1', employeeName: 'Demo Technician', status: 'Present', date: now, createdAt: now, updatedAt: now }],
   notifications: [],
 };
+SAMPLE.materials = SAMPLE.inventory;
+SAMPLE.joborders = SAMPLE.production;
+SAMPLE['job-orders'] = SAMPLE.production;
+SAMPLE.purchaseorders = [];
+SAMPLE['purchase-orders'] = [];
+const FINANCIALS = {
+  summary: { totalRevenue: 20900, totalExpenses: 6200, netProfit: 14700, pendingPayments: 8400 },
+  invoices: SAMPLE.invoices,
+  transactions: SAMPLE.transactions,
+};
 const STATS = {
   totalOrders: 2, totalRevenue: 20900, totalCustomers: 1, totalProducts: 2,
   pendingOrders: 1, inProgressOrders: 1, completedOrders: 0, inProduction: 1,
-  lowStockItems: 0, revenue: 20900, orders: SAMPLE.orders, customers: SAMPLE.customers,
-  recentOrders: SAMPLE.orders, inventory: SAMPLE.inventory, production: SAMPLE.production,
-  chartData: [], revenueChart: [], ordersChart: [], monthlyRevenue: [],
-  totalEmployees: 5, totalInventory: 162, totalSuppliers: 1, expenses: 0, profit: 20900,
+  lowStockItems: 0, revenue: 20900, recentOrders: SAMPLE.orders,
+  chartData: [], totalEmployees: 5, totalInventory: 162, expenses: 6200, profit: 14700,
 };
 function send(res, status, body) {
   res.statusCode = status;
@@ -77,19 +82,20 @@ export default async function handler(req, res) {
     return send(res, 200, { success: true, userId: 'manager', name: 'Demo Manager', email: 'manager@iwms.demo', role: 'manager' });
   }
   if (req.method === 'GET') {
+    if (/financial/i.test(path)) return send(res, 200, FINANCIALS);
+    if (/reports\/dashboard|dashboard|stats|summary|overview|analytics/i.test(path)) return send(res, 200, STATS);
     const key = parts.find((p) => SAMPLE[p]);
-    const isStats = /stat|dashboard|summary|report|overview|analytics|home/i.test(path);
-    if (key && !isStats) {
+    if (key) {
       const list = SAMPLE[key];
       const idPart = parts[parts.indexOf(key) + 1];
       if (idPart && !/all|list/i.test(idPart)) {
         const found = list.find((x) => x._id === idPart || x.id === idPart);
-        if (found) return send(res, 200, { success: true, data: found, ...found });
+        if (found) return send(res, 200, found);
       }
-      return send(res, 200, { success: true, data: list, [key]: list, count: list.length, total: list.length });
+      // Frontend services expect raw arrays from list endpoints.
+      return send(res, 200, list);
     }
-    // Dashboard/stats and any unknown GET: rich object so screens render.
-    return send(res, 200, { success: true, data: STATS, ...STATS });
+    return send(res, 200, []);
   }
   const body = await readBody(req);
   const created = { _id: 'demo-' + Date.now(), id: 'demo-' + Date.now(), ...body, createdAt: now, updatedAt: now };
