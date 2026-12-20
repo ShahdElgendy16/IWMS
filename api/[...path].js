@@ -45,7 +45,8 @@ async function readBody(req) {
 }
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
-  const path = url.pathname.replace(/^\/api\/?/, '');
+  // Nested routes arrive via the vercel.json rewrite as ?__path=auth/login
+  const path = url.searchParams.get('__path') || url.pathname.replace(/^\/api\/?/, '');
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'auth' && req.method === 'POST') {
     const body = await readBody(req);
@@ -56,7 +57,6 @@ export default async function handler(req, res) {
       return send(res, 401, { success: false, message: 'Invalid demo credentials. Use manager, sales, inventory, accounting or technician with password demo1234.' });
     }
     const session = { userId: key, name: user.name, email: user.email, role: user.role, token: 'demo-token-' + user.role };
-    // Frontend reads fields at the top level of response.data.
     return send(res, 200, { success: true, message: 'Demo login successful', ...session, data: session });
   }
   if (parts[0] === 'auth') {
