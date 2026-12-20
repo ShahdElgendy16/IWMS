@@ -1,11 +1,7 @@
 // IWMS live-demo API (Vercel serverless function).
-//
-// The production system runs the Express + MongoDB backend in
-// IWMS-backend/. For the public portfolio demo there is no database,
-// so this function serves the same /api shape with seeded demo users
-// and sample data. Nothing here is real workshop data, and changes
-// are not persisted. Demo password for every role: demo1234
-
+// Production uses the Express + MongoDB backend in IWMS-backend/.
+// This demo serves seeded users/sample data only; nothing persists.
+// Demo password for every role: demo1234
 const DEMO_USERS = {
   manager: { role: 'manager', name: 'Demo Manager', email: 'manager@iwms.demo' },
   sales: { role: 'sales', name: 'Demo Sales', email: 'sales@iwms.demo' },
@@ -14,7 +10,6 @@ const DEMO_USERS = {
   technician: { role: 'technician', name: 'Demo Technician', email: 'technician@iwms.demo' },
 };
 const DEMO_PASSWORD = 'demo1234';
-
 const now = new Date().toISOString();
 const SAMPLE = {
   orders: [
@@ -29,65 +24,50 @@ const SAMPLE = {
     { _id: 'demo-product-1', id: 'demo-product-1', name: 'Glass door', price: 6500, createdAt: now, updatedAt: now },
     { _id: 'demo-product-2', id: 'demo-product-2', name: 'Shower cabin', price: 9800, createdAt: now, updatedAt: now },
   ],
-  customers: [
-    { _id: 'demo-customer-1', id: 'demo-customer-1', name: 'Demo Customer', email: 'customer@iwms.demo', phone: '', createdAt: now, updatedAt: now },
-  ],
+  customers: [{ _id: 'demo-customer-1', id: 'demo-customer-1', name: 'Demo Customer', email: 'customer@iwms.demo', phone: '', createdAt: now, updatedAt: now }],
   users: Object.entries(DEMO_USERS).map(([userId, u]) => ({ _id: 'demo-' + userId, id: 'demo-' + userId, userId, ...u, createdAt: now, updatedAt: now })),
-  invoices: [
-    { _id: 'demo-invoice-1', id: 'demo-invoice-1', invoiceNumber: 'INV-1001', amount: 12500, total: 12500, status: 'paid', createdAt: now, updatedAt: now },
-  ],
-  transactions: [
-    { _id: 'demo-tx-1', id: 'demo-tx-1', type: 'income', amount: 12500, description: 'Demo order payment', createdAt: now, updatedAt: now },
-  ],
-  production: [
-    { _id: 'demo-prod-1', id: 'demo-prod-1', orderNumber: 'ORD-1001', status: 'cutting', stage: 'cutting', createdAt: now, updatedAt: now },
-  ],
+  invoices: [{ _id: 'demo-invoice-1', id: 'demo-invoice-1', invoiceNumber: 'INV-1001', amount: 12500, total: 12500, status: 'paid', createdAt: now, updatedAt: now }],
+  transactions: [{ _id: 'demo-tx-1', id: 'demo-tx-1', type: 'income', amount: 12500, description: 'Demo order payment', createdAt: now, updatedAt: now }],
+  production: [{ _id: 'demo-prod-1', id: 'demo-prod-1', orderNumber: 'ORD-1001', status: 'cutting', stage: 'cutting', createdAt: now, updatedAt: now }],
 };
-
 function send(res, status, body) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(body));
 }
-
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') { try { return JSON.parse(req.body); } catch { return {}; } }
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const raw = Buffer.concat(chunks).toString('utf8');
   try { return raw ? JSON.parse(raw) : {}; } catch { return {}; }
 }
-
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname.replace(/^\/api\/?/, '');
   const parts = path.split('/').filter(Boolean);
-
-  if (parts[0] === 'auth' && parts[1] === 'login' && req.method === 'POST') {
+  if (parts[0] === 'auth' && req.method === 'POST') {
     const body = await readBody(req);
     const rawId = String(body.userId || body.email || body.username || '').trim().toLowerCase();
     const key = rawId.replace(/@.*$/, '');
     const user = DEMO_USERS[key];
     if (!user || String(body.password || '') !== DEMO_PASSWORD) {
-      return send(res, 401, { success: false, message: 'Invalid demo credentials. Use a demo user (manager, sales, inventory, accounting, technician) with password demo1234.' });
+      return send(res, 401, { success: false, message: 'Invalid demo credentials. Use manager, sales, inventory, accounting or technician with password demo1234.' });
     }
-    return send(res, 200, {
-      success: true,
-      message: 'Demo login successful',
-      data: { userId: key, name: user.name, email: user.email, role: user.role, token: 'demo-token-' + user.role },
-    });
+    const session = { userId: key, name: user.name, email: user.email, role: user.role, token: 'demo-token-' + user.role };
+    // Frontend reads fields at the top level of response.data.
+    return send(res, 200, { success: true, message: 'Demo login successful', ...session, data: session });
   }
-
   if (parts[0] === 'auth') {
-    return send(res, 200, { success: true, data: { userId: 'manager', name: 'Demo Manager', email: 'manager@iwms.demo', role: 'manager' } });
+    return send(res, 200, { success: true, userId: 'manager', name: 'Demo Manager', email: 'manager@iwms.demo', role: 'manager' });
   }
-
   if (req.method === 'GET') {
     const key = parts[0];
     if (key && SAMPLE[key]) {
       if (parts[1]) {
         const found = SAMPLE[key].find((x) => x._id === parts[1] || x.id === parts[1]) || SAMPLE[key][0];
-        return send(res, 200, { success: true, data: found });
+        return send(res, 200, { success: true, data: found, ...found });
       }
       return send(res, 200, { success: true, data: SAMPLE[key], count: SAMPLE[key].length });
     }
@@ -96,8 +76,7 @@ export default async function handler(req, res) {
     }
     return send(res, 200, { success: true, data: [] });
   }
-
   const body = await readBody(req);
   const created = { _id: 'demo-' + Date.now(), id: 'demo-' + Date.now(), ...body, createdAt: now, updatedAt: now };
-  return send(res, req.method === 'POST' ? 201 : 200, { success: true, message: 'Demo mode: change accepted but not persisted.', data: created });
+  return send(res, req.method === 'POST' ? 201 : 200, { success: true, message: 'Demo mode: change accepted but not persisted.', data: created, ...created });
 }
