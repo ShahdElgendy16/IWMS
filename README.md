@@ -1,5 +1,7 @@
 # IWMS — Integrated Workshop Management System
 
+**My role:** Frontend development — connecting the UI to the backend APIs — and project documentation/UML, in a seven-person team.
+
 A management system for a glass workshop covering sales, inventory, production and accounting, with five role-based dashboards (Manager, Sales, Inventory, Accounting, Technician), order tracking and QR-based production tracking.
 
 **Live demo:** https://iwms-workshop.vercel.app/
